@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <title>AR Multi-Gesture Pro - Ma Brow (Game Mode)</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        #video-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+
+        canvas.output_canvas {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+        }
+
+        #ui-panel {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            color: #0f0;
+            font-family: monospace;
+            font-size: 14px;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 20px;
+            border-radius: 12px;
+            z-index: 10;
+            border: 1px solid #0f0;
+            pointer-events: auto;
+            display: none;
+            /* Disembunyikan di mode game */
+        }
+
+        .control-group {
+            margin-bottom: 12px;
+        }
+
+        label {
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 15px;
+        }
+
+        hr {
+            border: 0;
+            border-top: 1px solid #333;
+            margin: 15px 0;
+        }
+
+        .status {
+            color: gold;
+        }
+
+        /* GAME UI STYLES */
+        #game-ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        .overlay-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            text-align: center;
+            pointer-events: auto;
+            z-index: 30;
+        }
+
+        .overlay-screen h1 {
+            font-size: 4rem;
+            margin-bottom: 10px;
+            color: #ffeb3b;
+            text-shadow: 0 0 15px #ff9800;
+        }
+
+        .overlay-screen p {
+            font-size: 1.5rem;
+            margin-bottom: 30px;
+        }
+
+        .btn-play {
+            background: linear-gradient(45deg, #4CAF50, #8BC34A);
+            color: white;
+            border: none;
+            padding: 15px 50px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(76, 175, 80, 0.5);
+            transition: all 0.2s;
+            text-transform: uppercase;
+        }
+
+        .btn-play:hover {
+            transform: scale(1.1);
+            box-shadow: 0 8px 25px rgba(76, 175, 80, 0.7);
+        }
+
+        .btn-play:disabled {
+            background: #555;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+            color: #aaa;
+        }
+
+        #hud {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            display: none;
+            justify-content: space-between;
+            padding: 0 40px;
+            box-sizing: border-box;
+        }
+
+        .hud-box {
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px 30px;
+            border-radius: 15px;
+            border: 2px solid #fff;
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.2);
+            text-transform: uppercase;
+        }
+
+        #target-container {
+            position: absolute;
+            top: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.95);
+            color: #333;
+            padding: 15px 40px;
+            border-radius: 50px;
+            font-size: 2rem;
+            font-weight: bold;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.4);
+            text-align: center;
+            display: none;
+            border: 5px solid #ff9800;
+        }
+
+        .score-text {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #4CAF50;
+        }
+
+        .time-text {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #f44336;
+        }
+
+        /* Animasi pop ketika berganti target */
+        @keyframes pop {
+            0% {
+                transform: translateX(-50%) scale(1);
+            }
+
+            50% {
+                transform: translateX(-50%) scale(1.15);
+                border-color: #4CAF50;
+            }
+
+            100% {
+                transform: translateX(-50%) scale(1);
+            }
+        }
+
+        .pop-anim {
+            animation: pop 0.4s ease;
+        }
+    </style>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+</head>
+
+<body>
+
+    <!-- GAME UI -->
+    <div id="game-ui">
+        <!-- Start Screen -->
+        <div id="start-screen" class="overlay-screen">
+            <h1>Tebak Hewan AR!</h1>
+            <p>Tunjukkan gestur jari ke kamera untuk memanggil hewan yang diminta.</p>
+            <button id="btn-start" class="btn-play" disabled>Memuat Model 3D...</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="overlay-screen" style="display: none;">
+            <h1>Waktu Habis!</h1>
+            <p>Skor Akhir Anda: <span id="final-score"
+                    style="color: #ffeb3b; font-weight:bold; font-size: 2.5rem;">0</span></p>
+            <button id="btn-restart" class="btn-play">Main Lagi</button>
+        </div>
+
+        <!-- HUD -->
+        <div id="hud">
+            <div class="hud-box score-text">Skor: <span id="score-display">0</span></div>
+            <div class="hud-box time-text">Waktu: <span id="time-display">30</span>s</div>
+        </div>
+
+        <div id="target-container">Tampilkan: <br><span id="target-name"
+                style="color: #ff5722; font-size: 2.5rem;">...</span></div>
+    </div>
+
+    <div id="video-container">
+        <video class="input_video"></video>
+        <canvas class="output_canvas"></canvas>
+    </div>
+
+    <script>
+        const videoElement = document.querySelector('.input_video');
+        const canvasElement = document.querySelector('.output_canvas');
+
+        // --- GAME UI ELEMENTS ---
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const hud = document.getElementById('hud');
+        const targetContainer = document.getElementById('target-container');
+        const btnStart = document.getElementById('btn-start');
+        const btnRestart = document.getElementById('btn-restart');
+        const scoreDisplay = document.getElementById('score-display');
+        const timeDisplay = document.getElementById('time-display');
+        const finalScore = document.getElementById('final-score');
+        const targetNameDisplay = document.getElementById('target-name');
+
+        // --- AUDIO ---
+        // BGM menggunakan musik retro loop
+        const bgm = new Audio('https://upload.wikimedia.org/wikipedia/commons/5/5b/Retro_game_music.ogg');
+        bgm.loop = true;
+        bgm.volume = 0.4;
+
+        // SFX menggunakan Web Audio API (untuk meminimalisir delay/latency)
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSuccessSound() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.type = 'triangle';
+
+            // Nada naik (seperti koin Mario/berhasil)
+            osc.frequency.setValueAtTime(880, audioCtx.currentTime); // A5
+            osc.frequency.exponentialRampToValueAtTime(1760, audioCtx.currentTime + 0.1); // A6
+
+            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.3);
+        }
+
+        // --- GAME STATE ---
+        let isPlaying = false;
+        let score = 0;
+        let timeLeft = 30;
+        let timerInterval;
+        let currentTargetId = null;
+
+        // Label hewan untuk ditampilkan di layar
+        const modelNames = {
+            'fist': '🦩 FLAMINGO\n(Kepal Tangan)',
+            '1': '🦜 BURUNG BEO\n(1 Jari)',
+            '2': '🦢 BANGAU\n(2 Jari)',
+            '3': '🐎 KUDA\n(3 Jari)',
+            '4': '🦊 RUBAH\n(4 Jari)',
+            '5': '🦆 BEBEK\n(5 Jari)'
+        };
+
+        // --- THREE.JS SETUP ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ canvas: canvasElement, alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+
+        const light = new THREE.AmbientLight(0xffffff, 2);
+        scene.add(light);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+        dirLight.position.set(5, 10, 7.5);
+        scene.add(dirLight);
+
+        const loader = new THREE.GLTFLoader();
+        const modelTemplates = {};
+        const baseScales = {};
+        const activeModels = [];
+
+        const modelConfig = [
+            { id: 'fist', file: 'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/models/gltf/Flamingo.glb' },
+            { id: '1', file: 'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/models/gltf/Parrot.glb' },
+            { id: '2', file: 'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/models/gltf/Stork.glb' },
+            { id: '3', file: 'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/models/gltf/Horse.glb' },
+            { id: '4', file: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/master/2.0/Fox/glTF-Binary/Fox.glb' },
+            { id: '5', file: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/master/2.0/Duck/glTF-Binary/Duck.glb' }
+        ];
+
+        let modelsLoaded = 0;
+        modelConfig.forEach(cfg => {
+            loader.load(cfg.file, (gltf) => {
+                const model = gltf.scene;
+
+                // Reset & Normalisasi 3D (Zebra & Turtle Solution)
+                const box = new THREE.Box3().setFromObject(model);
+                const center = new THREE.Vector3();
+                box.getCenter(center);
+                model.traverse((node) => {
+                    if (node.isMesh) node.position.sub(center);
+                });
+                const newBox = new THREE.Box3().setFromObject(model);
+                const size = new THREE.Vector3();
+                newBox.getSize(size);
+
+                baseScales[cfg.id] = 1 / Math.max(size.x, size.y, size.z);
+                modelTemplates[cfg.id] = model;
+
+                modelsLoaded++;
+                btnStart.innerText = `Memuat Model... (${modelsLoaded}/${modelConfig.length})`;
+
+                if (modelsLoaded === modelConfig.length) {
+                    btnStart.innerText = "MULAI MAIN";
+                    btnStart.disabled = false;
+                }
+            });
+        });
+
+        camera.position.z = 5;
+
+        // --- GAME LOGIC ---
+        function setNextTarget() {
+            // Pilih hewan acak yang berbeda dari sebelumnya
+            let newTarget;
+            do {
+                const randomIndex = Math.floor(Math.random() * modelConfig.length);
+                newTarget = modelConfig[randomIndex].id;
+            } while (newTarget === currentTargetId && modelConfig.length > 1);
+
+            currentTargetId = newTarget;
+            targetNameDisplay.innerText = modelNames[currentTargetId];
+
+            // Jalankan animasi pop di kotak target
+            targetContainer.classList.remove('pop-anim');
+            void targetContainer.offsetWidth; // trigger re-flow agar animasi jalan lagi
+            targetContainer.classList.add('pop-anim');
+        }
+
+        function startGame() {
+            // Reset Data
+            score = 0;
+            timeLeft = 30; // 30 detik
+            isPlaying = true;
+            scoreDisplay.innerText = score;
+            timeDisplay.innerText = timeLeft;
+
+            // Update UI
+            startScreen.style.display = 'none';
+            gameOverScreen.style.display = 'none';
+            hud.style.display = 'flex';
+            targetContainer.style.display = 'block';
+
+            // Audio Start
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            bgm.currentTime = 0;
+            bgm.play().catch(e => console.log("Gagal putar BGM", e));
+
+            // Set Target Pertama
+            setNextTarget();
+
+            // Mulai Timer
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                timeDisplay.innerText = timeLeft;
+                if (timeLeft <= 0) {
+                    endGame();
+                }
+            }, 1000);
+        }
+
+        function endGame() {
+            isPlaying = false;
+            clearInterval(timerInterval);
+            bgm.pause();
+
+            // Tampilkan Layar Game Over
+            hud.style.display = 'none';
+            targetContainer.style.display = 'none';
+            gameOverScreen.style.display = 'flex';
+            finalScore.innerText = score;
+
+            // Bersihkan sisa model dari layar
+            activeModels.forEach(m => scene.remove(m));
+            activeModels.length = 0;
+        }
+
+        // Event Listener untuk Tombol
+        btnStart.addEventListener('click', startGame);
+        btnRestart.addEventListener('click', startGame);
+
+        // --- GESTURE LOGIC ---
+        function getActiveGesture(landmarks) {
+            // Cek Kepalan (Fist)
+            const isFist = landmarks[8].y > landmarks[5].y &&
+                landmarks[12].y > landmarks[9].y &&
+                landmarks[16].y > landmarks[13].y;
+            if (isFist) return 'fist';
+
+            // Hitung Jari
+            let count = 0;
+            if (landmarks[8].y < landmarks[6].y) count++;  // Telunjuk
+            if (landmarks[12].y < landmarks[10].y) count++; // Tengah
+            if (landmarks[16].y < landmarks[14].y) count++; // Manis
+            if (landmarks[20].y < landmarks[18].y) count++; // Kelingking
+            if (landmarks[4].x > landmarks[3].x) count++;  // Jempol (Arah mirror)
+
+            return count > 0 ? count.toString() : 'fist';
+        }
+
+        let spinAngle = 0;
+
+        function onResults(results) {
+            // Hapus model frame sebelumnya
+            activeModels.forEach(m => scene.remove(m));
+            activeModels.length = 0;
+
+            const handsData = results.multiHandLandmarks;
+
+            if (handsData && modelsLoaded === modelConfig.length) {
+                spinAngle += 0.04;
+
+                handsData.forEach((landmarks, index) => {
+                    // Hanya baca tangan pertama agar lebih simpel di mode game
+                    if (index >= 1) return;
+
+                    const gestureId = getActiveGesture(landmarks);
+                    const template = modelTemplates[gestureId];
+
+                    if (template) {
+                        const m = template.clone();
+                        activeModels.push(m);
+                        scene.add(m);
+
+                        // --- PENEMPATAN AR ---
+                        const mcp = landmarks[9];
+                        const wrist = landmarks[0];
+                        m.position.set((0.5 - mcp.x) * 11, (0.5 - mcp.y) * 8, 0);
+
+                        const handSize = Math.sqrt(Math.pow(mcp.x - wrist.x, 2) + Math.pow(mcp.y - wrist.y, 2));
+                        const finalScale = baseScales[gestureId] * handSize * 1.2 * 12;
+                        m.scale.set(finalScale, finalScale, finalScale);
+
+                        m.rotation.y = spinAngle;
+                        const angleRad = Math.atan2(mcp.y - wrist.y, mcp.x - wrist.x);
+                        m.rotation.z = -angleRad - Math.PI / 2;
+
+                        // --- CEK KONDISI MENANG / MATCH ---
+                        // Jika pemain menjawab dengan benar
+                        if (isPlaying && gestureId === currentTargetId) {
+                            playSuccessSound(); // Bunyi ting!
+
+                            score += 10;
+                            scoreDisplay.innerText = score;
+
+                            timeLeft += 2; // Bonus 2 detik agar makin seru
+                            timeDisplay.innerText = timeLeft;
+
+                            // Beri efek visual: model membesar sesaat (pump effect)
+                            m.scale.set(finalScale * 1.8, finalScale * 1.8, finalScale * 1.8);
+
+                            setNextTarget(); // Acak hewan berikutnya
+                        }
+                    }
+                });
+            }
+            renderer.render(scene, camera);
+        }
+
+        const hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+
+        // Setting MediaPipe
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.6 });
+        hands.onResults(onResults);
+
+        const cameraFeed = new Camera(videoElement, {
+            onFrame: async () => { await hands.send({ image: videoElement }); },
+            width: 1280, height: 720
+        });
+        cameraFeed.start();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+
+</html>
